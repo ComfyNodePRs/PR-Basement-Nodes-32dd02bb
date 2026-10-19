@@ -1,0 +1,12 @@
+{
+  "name": "basement-nodes",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "test": "vitest run --config tests/vitest.config.mjs"
+  },
+  "devDependencies": {
+    "jsdom": "24.1.3",
+    "vitest": "1.6.1"
+  }
+}

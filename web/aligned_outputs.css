@@ -1,0 +1,21 @@
+.basement-field-outputs {
+    display: grid !important;
+    grid-template-columns: 12px minmax(80px, min-content) minmax(125px, 1fr) 12px;
+    grid-auto-rows: min-content;
+    align-content: start;
+    row-gap: 4px;
+}
+.basement-field-widgets,
+.basement-field-slots,
+.basement-field-output-list,
+.basement-field-input-list { display: contents !important; }
+.basement-field-row { grid-column: 1 / 4; }
+.basement-field-outputs > :not(.basement-field-slots):not(.basement-field-widgets) { grid-column: 1 / -1; }
+.basement-field-input-list > .lg-slot--input { grid-column: 1 / 4; }
+.basement-field-output {
+    grid-column: 4;
+    align-self: center;
+    padding-left: 0 !important;
+    min-width: 0;
+}
+.basement-field-output > div:first-child { display: none; }

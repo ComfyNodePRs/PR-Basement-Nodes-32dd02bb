@@ -1,0 +1,93 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { extension } from './comfy_app_stub.js';
+import { api } from './comfy_api_stub.js';
+import '../web/unet_thumbnails_v3.js';
+
+function modelNode() {
+  const model = { name: 'diffusion_model_name', value: 'models/first.safetensors', options: { values: ['models/first.safetensors', 'models/second.safetensors'] }, callback: vi.fn() };
+  const node = { widgets: [model], setDirtyCanvas: vi.fn(), addDOMWidget: vi.fn((name, type, element, options) => {
+    document.body.append(element);
+    const widget = { name, type, element, options };
+    node.widgets.push(widget);
+    return widget;
+  }) };
+  return { node, model };
+}
+
+describe('Basement model picker in both node renderers', () => {
+  beforeEach(() => document.body.replaceChildren());
+  it('attaches synchronously with supported sizing and no canvas-only restriction', () => {
+    const { node } = modelNode();
+    extension.current.nodeCreated(node);
+    const preview = node.widgets[1];
+    expect(preview.name).toBe('unet_thumb');
+    expect(preview.options.getMinHeight()).toBe(150);
+    expect(preview.options.canvasOnly).toBeUndefined();
+    expect(preview.options.serialize).toBe(false);
+    expect(preview.options.hideInPanel).toBe(true);
+    extension.current.nodeCreated(node);
+    expect(node.addDOMWidget).toHaveBeenCalledOnce();
+    preview.onRemove();
+  });
+  it('opens from the keyboard, picks a model, and preserves the loader callback', () => {
+    const { node, model } = modelNode();
+    const original = model.callback;
+    extension.current.nodeCreated(node);
+    const preview = node.widgets[1];
+    preview.element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    const choices = document.querySelectorAll('.unetThumb-cell');
+    expect(choices).toHaveLength(2);
+    choices[1].click();
+    expect(model.value).toBe('models/second.safetensors');
+    expect(original).toHaveBeenCalledWith(model.value);
+    expect(preview.element.querySelector('.cap').textContent).toBe('second');
+    expect(document.querySelector('.unetThumb-overlay')).toBeNull();
+    preview.onRemove();
+    expect(model.callback).toBe(original);
+  });
+  it('colors preview and picker rings from file metadata independently of the name', async () => {
+    const { node, model } = modelNode();
+    api.fetchApi.mockImplementation(async url => ({ ok: true, json: async () => ({ quantization: url.includes('second') ? 'FP8' : 'NVFP4' }) }));
+    extension.current.nodeCreated(node);
+    const preview = node.widgets[1];
+    preview.element.querySelector('img').dispatchEvent(new Event('load'));
+    await vi.waitFor(() => expect(preview.element.querySelector('.imgwrap').dataset.quantization).toBe('NVFP4'));
+    expect(preview.element.querySelector('.imgwrap').style.getPropertyValue('--unet-quant-color')).toBe('#fb923c');
+    preview.element.click();
+    const choices = document.querySelectorAll('.unetThumb-cell');
+    choices[1].querySelector('img').dispatchEvent(new Event('error'));
+    await vi.waitFor(() => expect(choices[1].dataset.quantization).toBe('FP8'));
+    expect(choices[1].title).toContain('Stored quantization: FP8');
+    choices[1].click();
+    expect(model.value).toBe('models/second.safetensors');
+    preview.element.querySelector('img').dispatchEvent(new Event('load'));
+    await vi.waitFor(() => expect(preview.element.querySelector('.imgwrap').dataset.quantization).toBe('FP8'));
+    expect(preview.element.querySelector('.imgwrap').style.getPropertyValue('--unet-quant-color')).toBe('#ff5a5f');
+    preview.onRemove();
+  });
+  it('sorts by natural name, folder and actual quantization without changing selection', async () => {
+    const { node, model } = modelNode();
+    model.options.values = ['z/A10.safetensors', 'a/Zebra.safetensors', 'a/A2.safetensors'];
+    model.value = 'z/A10.safetensors';
+    api.fetchApi.mockImplementation(async url => ({ ok: true, json: async () => ({ quantization: url.includes('A10') ? 'NVFP4' : url.includes('Zebra') ? 'INT8' : 'BF16' }) }));
+    extension.current.nodeCreated(node);
+    const preview = node.widgets[1];
+    preview.element.click();
+    const sort = document.querySelector('select[aria-label="Sort models"]');
+    const names = () => [...document.querySelectorAll('.unetThumb-cell .name')].map(element => element.textContent);
+    expect(names()).toEqual(['a/A2', 'z/A10', 'a/Zebra']);
+    sort.value = 'reverse';
+    sort.dispatchEvent(new Event('change'));
+    expect(names()).toEqual(['a/Zebra', 'z/A10', 'a/A2']);
+    sort.value = 'folder';
+    sort.dispatchEvent(new Event('change'));
+    expect(names()).toEqual(['a/A2', 'a/Zebra', 'z/A10']);
+    sort.value = 'quant';
+    sort.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(names()).toEqual(['a/A2', 'a/Zebra', 'z/A10']));
+    expect(node.properties.basementModelSort).toBe('quant');
+    expect(model.value).toBe('z/A10.safetensors');
+    document.querySelector('.unetThumb-head .close').click();
+    preview.onRemove();
+  });
+});
