@@ -29,6 +29,7 @@ from .py.basementui_save import BasementUISave, BasementUIMetaViewer
 from .py.basementui_resave import BasementUIResaveLibrary
 from .py.basementui_compare import BasementUICompareSheet, BasementUIConditioningPreset, BasementUISamplerControl
 from .py.story_loader import BasementStoryLoader, register_routes as _register_story_routes
+from .py.scene_prompts import BasementScenePreset, BasementActionBatcher, BasementSceneComposer, register_routes as _register_scene_routes
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +48,9 @@ NODE_CLASS_MAPPINGS = {
     "BasementUIConditioningPreset": BasementUIConditioningPreset,
     "BasementUISamplerControl": BasementUISamplerControl,
     "BasementStoryLoader": BasementStoryLoader,
+    "BasementScenePreset": BasementScenePreset,
+    "BasementActionBatcher": BasementActionBatcher,
+    "BasementSceneComposer": BasementSceneComposer,
 }
 NODE_DISPLAY_NAME_MAPPINGS = {
     "DiffusionThumbnailLoaderMultiGPU": "Diffusion Model Loader (Thumbnails + GPU)",
@@ -63,6 +67,9 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "BasementUIConditioningPreset": "BasementUI Conditioning Preset",
     "BasementUISamplerControl": "BasementUI Sampler Control",
     "BasementStoryLoader": "Basement Story Loader",
+    "BasementScenePreset": "Basement Scene Preset",
+    "BasementActionBatcher": "Basement Action Batcher",
+    "BasementSceneComposer": "Basement Scene Composer",
 }
 WEB_DIRECTORY = "./web"
 
@@ -186,5 +193,6 @@ def _register_routes():
 
 _register_routes()
 _register_story_routes()
+_register_scene_routes()
 
 __all__ = ["NODE_CLASS_MAPPINGS", "NODE_DISPLAY_NAME_MAPPINGS", "WEB_DIRECTORY"]

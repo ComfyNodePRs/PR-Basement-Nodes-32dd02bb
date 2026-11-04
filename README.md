@@ -35,6 +35,11 @@ To update, run `git pull --ff-only` inside this folder, restart ComfyUI, and ref
 | BasementUI Conditioning Preset | Krea2 conditioning presets |
 | BasementUI Sampler Control | Shared sampler parameters |
 | Basement Story Loader | Queue shots from a Markdown story |
+| Basement Scene Preset | Thumbnail presets for characters, locations, camera shots, and lighting, with optional LoRAs |
+| Basement Action Batcher | Separate action lists for each character |
+| Basement Scene Composer | Live prompt composition, paired actions, cycling, and a combined LoRA stack |
+
+See [Scene prompts](SCENE_PROMPTS.md) for setup and the [starter workflow](examples/scene-prompts.json). Saved scene presets in `presets/scenes/` and their thumbnails in the ComfyUI input folder are local user data; back them up separately.
 
 The thumbnail picker also extends supported existing model loaders. Preview images are read beside the model files; resized thumbnails are generated in `cache/`.
 
