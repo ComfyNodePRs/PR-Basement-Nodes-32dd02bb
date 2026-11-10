@@ -689,8 +689,8 @@ class BasementUISave:
                     if metadata in ("normalized", "title + tags"):
                         # The title carries the final name, known only now: rewrite once.
                         png_info, exif, xmp = _metadata_blocks(metadata, file_format, name, fields, tag_list, prompt, extra_pnginfo, embed_workflow)
-                        _write(picture, target, file_format, quality, lossless_webp, webp_method, png_info, exif, xmp)
-                        _retry_locked(lambda: pending.unlink(missing_ok=True), pending, give_up_quietly=True)
+                        _write(picture, pending, file_format, quality, lossless_webp, webp_method, png_info, exif, xmp)
+                        _retry_locked(lambda: os.replace(pending, target), pending)
                     else:
                         _retry_locked(lambda: os.replace(pending, target), pending)
                 else:
@@ -700,7 +700,11 @@ class BasementUISave:
                     name = _free_name(f"{prefix}{carried}{suffix}", [(folder, extension)])
                     target = folder / f"{name}{extension}"
                     png_info, exif, xmp = _metadata_blocks(metadata, file_format, name, fields, tag_list, prompt, extra_pnginfo, embed_workflow)
-                    _write(picture, target, file_format, quality, lossless_webp, webp_method, png_info, exif, xmp)
+                    # Written under a temporary name and renamed once complete, so a
+                    # folder watcher (AI-Toolkit's Samples tab) never reads half a file.
+                    pending = folder / f".pending-{uuid.uuid4().hex}{extension}"
+                    _write(picture, pending, file_format, quality, lossless_webp, webp_method, png_info, exif, xmp)
+                    _retry_locked(lambda: os.replace(pending, target), pending)
 
                 label = file_format if resize_longest in ("", "original") else f"{file_format} {resize_longest}"
                 files[f"{label}{' ' + suffix if suffix else ''}"] = str(target)
