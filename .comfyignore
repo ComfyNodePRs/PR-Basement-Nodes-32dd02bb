@@ -1,0 +1,15 @@
+.github/
+.gitignore
+.comfyignore
+tests/
+package.json
+package-lock.json
+node_modules/
+.vite/
+cache/
+presets/scenes/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+*.log

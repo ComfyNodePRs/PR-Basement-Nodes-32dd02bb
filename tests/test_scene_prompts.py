@@ -34,7 +34,8 @@ class SceneTests(unittest.TestCase):
                 pass
             Loader.__module__ = "test_manager.py.nodes.lora_loader"
             config = types.SimpleNamespace(loras_roots=[str(primary)], extra_loras_roots=[str(extra)])
-            registry = types.SimpleNamespace(NODE_CLASS_MAPPINGS={"Lora Loader (LoraManager)": Loader})
+            loaders = {"Lora Loader (LoraManager)": Loader}
+            registry = types.SimpleNamespace(NODE_CLASS_MAPPINGS=loaders)
             original_paths = scene.folder_paths.folder_names_and_paths.copy()
             try:
                 with patch.dict(sys.modules, {"nodes": registry}), patch.object(scene.importlib, "import_module", return_value=types.SimpleNamespace(config=config)), patch.object(scene.folder_paths, "get_folder_paths", return_value=[str(default)]):

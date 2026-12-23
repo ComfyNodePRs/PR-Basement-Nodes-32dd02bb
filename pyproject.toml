@@ -1,0 +1,15 @@
+[project]
+name = "basement-nodes"
+version = "1.0.0"
+description = "Visual model and LoRA loaders, live previews, scene presets and image metadata tools for ComfyUI. Save for BasementUI accepts images or latents with a VAE."
+requires-python = ">=3.11"
+dependencies = ["piexif"]
+
+[project.urls]
+Repository = "https://github.com/Jacid23/Basement-Nodes"
+Documentation = "https://github.com/Jacid23/Basement-Nodes#readme"
+Issues = "https://github.com/Jacid23/Basement-Nodes/issues"
+
+[tool.comfy]
+PublisherId = "jacid23"
+DisplayName = "Basement Nodes"

@@ -11,7 +11,8 @@ class BasementLoraLoaderTests(unittest.TestCase):
         self.delegate = Mock()
         self.delegate.VALIDATE_INPUTS.return_value = True
         self.delegate.return_value.load_loras.return_value = ('model-out', 'clip-out', 'words', 'loaded')
-        self.nodes = types.SimpleNamespace(NODE_CLASS_MAPPINGS={'Lora Loader (LoraManager)': self.delegate})
+        loaders = {'Lora Loader (LoraManager)': self.delegate}
+        self.nodes = types.SimpleNamespace(NODE_CLASS_MAPPINGS=loaders)
         spec = importlib.util.spec_from_file_location('basement_test_lora', pathlib.Path(__file__).parents[1] / 'py' / 'lora_loader.py')
         self.module = importlib.util.module_from_spec(spec)
         with patch.dict(sys.modules, nodes=self.nodes):
