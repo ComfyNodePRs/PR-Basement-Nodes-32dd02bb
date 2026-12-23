@@ -64,7 +64,7 @@ def _lora_manager():
             processor = importlib.import_module(f"{name}.py.metadata_collector.metadata_processor")
             constants = importlib.import_module(f"{name}.py.metadata_collector.constants")
             return collector, processor, constants
-    raise RuntimeError("Save for BasementUI needs the LoRA Manager node pack (comfyui-lora-manager) for its metadata collector.")
+    return None
 
 
 def _ancestors(original_prompt, node_id):
@@ -532,7 +532,8 @@ def _retry_locked(action, path, give_up_quietly=False, seconds=10.0):
 class BasementUISave:
     NAME = "Save for BasementUI"
     CATEGORY = "Basement/Save"
-    DESCRIPTION = ("Saves images for the BasementUI Prompt Organizer. The first saver names each image with its G2 "
+    SOURCE_REQUIRED = "Connect images or both latent and vae to Save for BasementUI."
+    DESCRIPTION = ("Save images directly or decode a latent with a VAE. The first saver names each image with its G2 "
                    "code (recipe + saved byte size); chain more savers through meta_info to save other versions "
                    "(full WebP, thumbnail) under the same name plus their own prefix/suffix.")
     # category and file_format are typed as their input lists so they plug
@@ -540,7 +541,8 @@ class BasementUISave:
     # per line for a tags box. New outputs go last so saved links keep their slots.
     RETURN_TYPES = ("LATENT", "VAE", "IMAGE", "BASEMENTUI_META", "STRING", _startup_categories(), FILE_FORMATS, "STRING")
     RETURN_NAMES = ("latent", "vae", "images", "meta_info", "file_name", "category", "file_format", "tags")
-    OUTPUT_TOOLTIPS = ("", "", "", "", "", "The category this saver used (the first saver's when meta_info is connected).",
+    OUTPUT_TOOLTIPS = ("Available when latent is connected.", "Available when vae is connected.",
+                       "Original images before resizing.", "", "", "The category this saver used (the first saver's when meta_info is connected).",
                        "This saver's file format.", "The tags written into the image, one per line.")
     FUNCTION = "save"
     OUTPUT_NODE = True
@@ -549,8 +551,6 @@ class BasementUISave:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "latent": ("LATENT", {"tooltip": "Decoded here with vae; passed through unchanged to the latent output for the next saver."}),
-                "vae": ("VAE", {"tooltip": "Passed through unchanged to the vae output."}),
                 "save_folder": (FOLDER, {"default": DEFAULT_DROP, "tooltip": "Where this saver writes. Its folders fill the category list; the category folder is created inside it."}),
                 "category": (_startup_categories(), {"tooltip": "Folder inside the save folder. Its tag.txt (or the matching one in the library's images folder) tags the image. Ignored when meta_info is connected: the first saver's category is used."}),
                 "file_format": (FILE_FORMATS, {"default": "png"}),
@@ -560,6 +560,8 @@ class BasementUISave:
                 "filename_suffix": ("STRING", {"default": "", "tooltip": "Added after the name, before the extension, e.g. .thumb for thumbnails."}),
             },
             "optional": {
+                "latent": ("LATENT", {"tooltip": "Connect with vae to decode when images is empty."}),
+                "vae": ("VAE", {"tooltip": "Decodes the latent when images is empty."}),
                 "meta_info": ("BASEMENTUI_META", {"tooltip": "meta_info from an earlier saver: reuse its name, category, tags and recipe instead of naming again."}),
                 "file_name": ("STRING", {"forceInput": True, "tooltip": "Use this name (one per line for a batch) instead of naming; prefix/suffix still apply."}),
                 "tags": ("STRING", {"default": "", "multiline": True, "tooltip": "Extra tags, one per line, added to the category's tag.txt tags."}),
@@ -568,6 +570,7 @@ class BasementUISave:
                 "webp_method": ("INT", {"default": 6, "min": 0, "max": 6, "tooltip": "Lossy WebP: 0 = fastest/largest, 6 = slowest/smallest. Lossless WebP always uses a fast setting (same pixels)."}),
                 "embed_workflow": ("BOOLEAN", {"default": True, "tooltip": "PNG with full metadata: keep the ComfyUI prompt and workflow."}),
                 "loaded_loras": ("STRING", {"forceInput": True, "tooltip": "Final loader's loaded_loras list. Replaces automatically collected LoRAs in the saved recipe. Later savers inherit the first saver's recipe through meta_info."}),
+                "images": ("IMAGE", {"tooltip": "Save an image or batch directly. Takes priority over latent and vae, skipping decoding."}),
             },
             "hidden": {"id": "UNIQUE_ID", "prompt": "PROMPT", "extra_pnginfo": "EXTRA_PNGINFO"},
         }
@@ -585,13 +588,14 @@ class BasementUISave:
         if save_folder is not None and not str(save_folder).strip():
             return "save_folder is empty"
         expected = {
-            "latent": "LATENT", "vae": "VAE", "meta_info": "BASEMENTUI_META", "file_name": "STRING", "tags": "STRING",
+            "latent": "LATENT", "vae": "VAE", "images": "IMAGE", "meta_info": "BASEMENTUI_META", "file_name": "STRING", "tags": "STRING",
             "filename_prefix": "STRING", "filename_suffix": "STRING", "quality": "INT", "webp_method": "INT",
             "lossless_webp": "BOOLEAN", "embed_workflow": "BOOLEAN", "loaded_loras": "STRING",
         }
         # Lists these combo inputs accept values from (their own options).
         choices = {"file_format": FILE_FORMATS, "metadata": METADATA_LEVELS, "resize_longest": RESIZE_OPTIONS}
-        for name, received in (input_types or {}).items():
+        input_types = input_types or {}
+        for name, received in input_types.items():
             if name == "category":
                 if not isinstance(received, (list, str)):
                     return "category must come from a list or text output"
@@ -607,13 +611,19 @@ class BasementUISave:
             wanted = expected.get(name)
             if wanted and received != wanted and received != "*":
                 return f"{name} expects {wanted}, got {received}"
+        if "images" not in input_types and not {"latent", "vae"} <= input_types.keys():
+            return cls.SOURCE_REQUIRED
         return True
 
-    def save(self, latent, vae, save_folder, category, file_format="png", metadata="full", resize_longest="original",
-             filename_prefix="", filename_suffix="", meta_info=None,
+    def save(self, latent=None, vae=None, save_folder=DEFAULT_DROP, category=UNCATEGORIZED,
+             file_format="png", metadata="full", resize_longest="original", filename_prefix="", filename_suffix="", meta_info=None,
              file_name=None, tags="", quality=90, lossless_webp=False, webp_method=6, embed_workflow=True,
-             id=None, prompt=None, extra_pnginfo=None, loaded_loras=None):
-        images = vae.decode(latent["samples"])
+             id=None, prompt=None, extra_pnginfo=None, loaded_loras=None, images=None):
+        decode = images is None
+        if decode:
+            if latent is None or vae is None:
+                raise ValueError(self.SOURCE_REQUIRED)
+            images = vae.decode(latent["samples"])
         if len(images.shape) == 5:  # video VAEs return frames
             images = images.reshape(-1, images.shape[-3], images.shape[-2], images.shape[-1])
         name_from = meta_info
@@ -625,13 +635,20 @@ class BasementUISave:
         root = Path(save_folder or DEFAULT_DROP).expanduser()
 
         if not upstream:
-            collector, processor, constants = _lora_manager()
-            collected = collector.get_metadata() or {}
+            manager = _lora_manager()
+            collected = {}
+            if manager is not None:
+                collector, processor, constants = manager
+                collected = collector.get_metadata() or {}
+            elif decode:
+                raise RuntimeError("Save for BasementUI needs the LoRA Manager node pack (comfyui-lora-manager) for its metadata collector.")
             prompt_object = collected.get("current_prompt")
             original_prompt = getattr(prompt_object, "original_prompt", None) or prompt or {}
             keep = _ancestors(original_prompt, id) | {str(id)}
-            branch = _branch_metadata(collected, keep, constants.METADATA_CATEGORIES, original_prompt)
-            params = processor.MetadataProcessor.extract_generation_params(branch, str(id))
+            params = {}
+            if manager is not None:
+                branch = _branch_metadata(collected, keep, constants.METADATA_CATEGORIES, original_prompt)
+                params = processor.MetadataProcessor.extract_generation_params(branch, str(id))
             if loaded_loras is not None:
                 params["loras"] = loaded_loras
             if not params.get("checkpoint"):
@@ -647,7 +664,7 @@ class BasementUISave:
         try:
             for index, image in enumerate(images):
                 pixels = np.clip(255.0 * image.cpu().numpy(), 0, 255).astype(np.uint8)
-                source = Image.fromarray(pixels)
+                source = Image.fromarray(pixels[..., 0] if pixels.shape[-1] == 1 else pixels)
                 picture = _resized(source, resize_longest)
                 parent = upstream[min(index, len(upstream) - 1)] if upstream else None
                 given = given_names[min(index, len(given_names) - 1)] if given_names else None
@@ -724,7 +741,9 @@ class BasementUISave:
 
         used_category = meta_info[0]["category"] if meta_info else UNCATEGORIZED
         used_tags = "\n".join(meta_info[0]["tags"]) if meta_info else ""
-        return (latent, vae, images, meta_info, "\n".join(names), used_category, file_format, used_tags)
+        return (latent if latent is not None else ExecutionBlocker(None),
+                vae if vae is not None else ExecutionBlocker(None),
+                images, meta_info, "\n".join(names), used_category, file_format, used_tags)
 
 
 META_OUTPUTS = (

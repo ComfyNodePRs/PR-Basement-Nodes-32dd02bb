@@ -34,8 +34,66 @@ class SaveLoadedLorasTests(unittest.TestCase):
             schema = node.INPUT_TYPES()['optional']['loaded_loras']
         self.assertEqual(schema[0], 'STRING')
         self.assertTrue(schema[1]['forceInput'])
-        self.assertIs(node.VALIDATE_INPUTS('Uncategorized', '.', {'loaded_loras': 'STRING'}), True)
-        self.assertIn('expects STRING', node.VALIDATE_INPUTS('Uncategorized', '.', {'loaded_loras': 'MODEL'}))
+        self.assertIs(node.VALIDATE_INPUTS('Uncategorized', '.', {'images': 'IMAGE', 'loaded_loras': 'STRING'}), True)
+        self.assertIn('expects STRING', node.VALIDATE_INPUTS('Uncategorized', '.', {'images': 'IMAGE', 'loaded_loras': 'MODEL'}))
+
+    def test_saver_accepts_either_source_and_rejects_bad_connections(self):
+        node = self.module.BasementUISave
+        with patch.object(self.module, '_startup_categories', return_value=['Uncategorized']):
+            schema = node.INPUT_TYPES()
+        for key, kind in [('latent', 'LATENT'), ('vae', 'VAE'), ('images', 'IMAGE')]:
+            self.assertNotIn(key, schema['required'])
+            self.assertEqual(schema['optional'][key][0], kind)
+        for links in ({'images': 'IMAGE'}, {'latent': 'LATENT', 'vae': 'VAE'}):
+            self.assertIs(node.VALIDATE_INPUTS('Uncategorized', '.', links), True)
+        for links in ({}, {'latent': 'LATENT'}, {'vae': 'VAE'}):
+            self.assertEqual(node.VALIDATE_INPUTS('Uncategorized', '.', links), node.SOURCE_REQUIRED)
+            with self.assertRaisesRegex(ValueError, 'Connect images'):
+                node().save(**links)
+        self.assertIn('expects IMAGE', node.VALIDATE_INPUTS('Uncategorized', '.', {'images': 'LATENT'}))
+
+    def test_direct_batch_saves_rgba_and_chains_without_a_vae_or_manager(self):
+        node = self.module.BasementUISave()
+        images = np.zeros((2, 3, 5, 4), dtype=np.float32).view(Pixels)
+        images[0, :, :, 0] = 1
+        images[1, :, :, 1] = 1
+        images[..., 3] = 0.5
+        with tempfile.TemporaryDirectory() as folder, patch.object(self.module, '_lora_manager', return_value=None), \
+                patch.object(self.module, 'FINGERPRINT_DB', pathlib.Path(folder) / 'fingerprints.db'):
+            result = node.save(images=images, save_folder=folder, category='Art', tags='demo')
+            self.assertIsInstance(result[0], self.module.ExecutionBlocker)
+            self.assertIsInstance(result[1], self.module.ExecutionBlocker)
+            self.assertIs(result[2], images)
+            self.assertEqual(len(result[3]), 2)
+            self.assertEqual(len(set(result[4].splitlines())), 2)
+            for index, item in enumerate(result[3]):
+                self.assertTrue(item['name'].startswith('G2_'))
+                self.assertEqual(item['fields']['width'], '5')
+                self.assertEqual(item['fields']['height'], '3')
+                with Image.open(item['files']['png']) as saved:
+                    np.testing.assert_array_equal(np.asarray(saved), (images[index] * 255).astype(np.uint8))
+            child = node.save(images=result[2], save_folder=folder, meta_info=result[3], filename_suffix='.copy')
+            self.assertEqual(child[4].splitlines(), [name + '.copy' for name in result[4].splitlines()])
+            self.assertEqual(child[5:], ('Art', 'png', 'Art\ndemo'))
+
+    def test_direct_images_skip_decode_and_keep_pass_through_outputs(self):
+        node = self.module.BasementUISave()
+        latent, vae = {'samples': 'test'}, Mock()
+        images = np.ones((1, 8, 512, 3), dtype=np.float32).view(Pixels)
+        collector = Mock()
+        collector.get_metadata.return_value = {}
+        processor = Mock()
+        processor.MetadataProcessor.extract_generation_params.return_value = {'prompt': 'test pattern'}
+        manager = (collector, processor, types.SimpleNamespace(METADATA_CATEGORIES=[]))
+        with tempfile.TemporaryDirectory() as folder, patch.object(self.module, '_lora_manager', return_value=manager):
+            result = node.save(latent, vae, folder, 'Art', images=images, resize_longest='256', file_name='sample')
+            vae.decode.assert_not_called()
+            self.assertIs(result[0], latent)
+            self.assertIs(result[1], vae)
+            self.assertIs(result[2], images)
+            with Image.open(result[3][0]['files']['png 256']) as saved:
+                self.assertEqual(saved.size, (256, 4))
+                self.assertIn('test pattern', saved.info['parameters'])
 
     def test_viewer_outputs_typed_fields_without_losing_large_seed(self):
         viewer = self.module.BasementUIMetaViewer()

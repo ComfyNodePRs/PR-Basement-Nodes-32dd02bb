@@ -4,14 +4,14 @@ Custom ComfyUI nodes for visual model and LoRA selection, live previews, metadat
 
 ## Install
 
-Clone into your ComfyUI installation, keeping this folder name:
+To install manually, clone into your ComfyUI installation:
 
 ```sh
 cd ComfyUI/custom_nodes
 git clone https://github.com/Jacid23/Basement-Nodes.git comfyui-basement-loaders
 ```
 
-Using **ComfyUI's Python environment**, install `requirements.txt`, then restart ComfyUI and refresh the browser. Do not install a second copy alongside an existing `comfyui-basement-loaders` folder.
+Using **ComfyUI's Python environment**, install `requirements.txt`, then restart ComfyUI and refresh the browser. Keep just one copy of the pack. A Manager install and a manual `comfyui-basement-loaders` folder register the same nodes.
 
 ComfyUI supplies PyTorch, NumPy, Pillow, safetensors and aiohttp. Install and enable **ComfyUI LoRA Manager** for the LoRA Loader, Dealer, library search, send-to-loader integration, and automatic save recipe collection. ExifTool is optional for additional image metadata formats. The Conditioning Preset requires the `ConditioningKrea2Rebalance` node from Eric Krea2. ComfyUI-MultiGPU is optional.
 
@@ -160,9 +160,14 @@ widget with a 150 px minimum height; click it or press Enter to browse models.
 
 ## Save for BasementUI (`BasementUISave`) + BasementUI Metadata Viewer
 
-One general saver (node library: **Basement/Save**). Chain several through
-`meta_info` -> `meta_info` to write the Prompt Organizer library's three files
-under one name:
+Find **Save for BasementUI** under **Basement/Save**. Connect either source:
+
+- **`images`** accepts an IMAGE or batch from Load Image, VAE Decode, an upscaler, or another saver. It takes priority if both sources are connected. Without LoRA Manager, direct images still save with available metadata.
+- **`latent` + `vae`** decodes internally as before. The first saver on this path requires LoRA Manager to collect the recipe.
+
+To save several versions without decoding again, connect both `images` and
+`meta_info` to the matching inputs on the next saver. The table shows a
+three-saver chain for the Prompt Organizer.
 
 | Saver | save_folder | file_format | metadata | resize_longest | suffix | Writes |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -175,26 +180,26 @@ labels come from LoRA Manager when known; renamed Krea 2 models are also identif
 from their Safetensors keys without loading weights. Header detection identifies
 the Krea 2 family; a Turbo variant requires known library metadata.
 
-- The first saver (nothing in `meta_info` or `file_name`) reads the recipe from LoRA Manager's
+- With LoRA Manager enabled, the first saver reads the recipe from its
   runtime metadata collector, narrowed to the nodes that feed it, and names the
   image `G2_` + recipe + its saved file's byte size, exactly as the field kit
   does (`py/g2_fingerprint.py` is a verbatim copy of the kit's
-  `duplicate_fingerprint_lab.py`; keep them identical). Needs `comfyui-lora-manager`.
+  `duplicate_fingerprint_lab.py`; keep them identical).
 - A later saver reuses the upstream name as-is, prefix and suffix included, and
   adds its own `filename_prefix` / `filename_suffix`; category, tags and recipe
   flow down too. The Prompt Organizer imports only plain `G2_` names (and
   `.thumb` thumbnails).
-- Inputs (sockets): `latent` + `vae` (required; decoded here), `meta_info` from an
-  earlier saver, `file_name` (use this name, one per line for a batch; prefix and
-  suffix still apply). A Metadata Overwrite (LoraManager) node on the canvas still
+- Connect `file_name` to supply a name instead of generating one. Use one name
+  per line for a batch. Prefixes and suffixes still apply.
+  A Metadata Overwrite (LoraManager) node on the canvas still
   applies automatically.
 - `save_folder` has an inline folder icon (explorer); its folders fill the
   `category` dropdown. The category's `tag.txt` (in the save folder, else the
   matching folder in the library's images folder beside it) pretags the image;
   the `tags` box adds more.
 - Other settings: `quality`, `lossless_webp`, `webp_method`, `embed_workflow`.
-- Outputs: `latent` and `vae` (passed through unchanged, to chain the next saver),
-  `images` (the decoded images, for any preview node), `meta_info` (for the next
+- Outputs: `latent` and `vae` (passed through when connected),
+  `images` (the full-size images before any resizing), `meta_info` (for the next
   saver or the **BasementUI Metadata Viewer**) and `file_name` (the saved name, one
   per line).
 
