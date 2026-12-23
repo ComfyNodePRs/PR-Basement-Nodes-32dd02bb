@@ -2,6 +2,7 @@
 .gitignore
 .comfyignore
 tests/
+id-editor/
 package.json
 package-lock.json
 node_modules/

@@ -147,7 +147,8 @@ def _conditioner_presets():
 class BasementUIConditioningPreset:
     NAME = "BasementUI Conditioning Preset"
     CATEGORY = "Basement/Controls"
-    DESCRIPTION = "One conditioner preset for every lane: wire it into each Conditioning Control's preset input."
+    DESCRIPTION = ("Krea 2 preset selector. Connect it to the preset input on Krea 2 Conditioning Control "
+                   "(ConditioningKrea2Rebalance). The selector alone does not change conditioning.")
     # The conditioner's own option list as the output type: the frontend
     # sees a COMBO (Anything Everywhere routes it to COMBO inputs named
     # "preset"; a "*" output is never routed), and ComfyUI's link check
@@ -175,8 +176,8 @@ class BasementUISamplerControl:
 
     NAME = "BasementUI Sampler Control"
     CATEGORY = "Basement/Controls"
-    DESCRIPTION = ("One control for every sampler in a flow: seed, steps, cfg, sampler, scheduler, denoise, "
-                   "start/end step and the conditioner preset. Outputs are named like the sampler inputs they feed.")
+    DESCRIPTION = ("Share seed, steps, CFG, sampler, scheduler and step controls across KSampler and "
+                   "KSampler Advanced nodes. Only the preset output targets Krea 2 Conditioning Control.")
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -197,7 +198,7 @@ class BasementUISamplerControl:
                 "end_at_step": ("INT", {"default": 10000, "min": 0, "max": 10000, "tooltip": "KSamplerAdvanced only."}),
                 "return_with_leftover_noise": (LEFTOVER_NOISE, {"default": "disable", "tooltip": "KSamplerAdvanced only."}),
                 "preset": (presets, {"default": "detail" if "detail" in presets else presets[0],
-                                     "tooltip": "Conditioner preset (Conditioning Control / ConditioningKrea2Rebalance)."}),
+                                     "tooltip": "Krea 2 Conditioning Control preset. Leave this output disconnected for other models."}),
             },
         }
 
